@@ -23,9 +23,10 @@
 !>
 !> with t_i = A_i, the mean normal, out of the electrolyte. The volume that the
 !> moving nodes sweep is SUM d_i . A_i = K dt SUM F_i: the charge times K, on any
-!> mesh, without a current density or a projection. A_i is the mean of the start and
-!> the end of the step. For straight edges in 2D the sum is then exact when the
-!> iterations within the step have converged, otherwise it is of second order in dt.
+!> mesh, without a current density or a projection. F_i and A_i are the means of the
+!> start and the end of the step (trapezoidal rule, second order in dt). The volume
+!> of straight edges in 2D is then exact when the iterations within the step have
+!> converged. The first step has no load at its start and takes the one at the end.
 !>
 !> The load may be changed before the displacement is computed ("Recession Load
 !> Factor"), for example with the mean over a pulse cycle.
@@ -38,9 +39,10 @@
 !>                                     coefficient or on the wall next to it.
 !> Solver:   Loads Variable            default "Potential Loads"
 !>           Recession Load Factor     default 1
-!>           Recession Area At End     Logical, default False. True takes A_i from the
-!>                                     newest shape only, the volume is then of first
-!>                                     order in dt.
+!>           Recession End Of Step     Logical, default False. True takes F_i and A_i at
+!>                                     the end of the step (implicit Euler, first order
+!>                                     in dt). Use it when the current jumps, as with
+!>                                     pulses.
 !>
 !> Result:   "Recession 1..dim", the displacement since the start. Use it as the
 !>           boundary condition of the mesh solver:
@@ -91,12 +93,12 @@ SUBROUTINE SurfaceRecession( Model,Solver,dt,Transient )
   CHARACTER(:), ALLOCATABLE :: str
   REAL(KIND=dp), ALLOCATABLE :: Area(:,:), Coeff(:), Wgt(:), Basis(:), K(:)
   LOGICAL, ALLOCATABLE :: Fixed(:,:)
-  REAL(KIND=dp), ALLOCATABLE, SAVE :: Start(:), Area0(:,:)
+  REAL(KIND=dp), ALLOCATABLE, SAVE :: Start(:), Area0(:,:), Load0(:), LoadOld(:)
   REAL(KIND=dp), SAVE :: Charge = 0.0_dp, Volume = 0.0_dp, Charge0 = 0.0_dp, Volume0 = 0.0_dp
   REAL(KIND=dp) :: detJ, s, Normal(3), t(3), F, fac, d(3), biggest
   INTEGER, SAVE :: LastStep = -1
   INTEGER :: e, i, j, l, p, n, dim, Step
-  LOGICAL :: Found, stat, Csymmetry, Recedes, NewStep
+  LOGICAL :: Found, stat, Csymmetry, Recedes, NewStep, AtEnd
   CHARACTER(*), PARAMETER :: Caller = 'SurfaceRecession'
 !------------------------------------------------------------------------------
   IF ( .NOT. Transient ) CALL Fatal( Caller,'The recession needs a transient simulation!')
@@ -165,8 +167,13 @@ SUBROUTINE SurfaceRecession( Model,Solver,dt,Transient )
     END DO
   END DO
 
-  IF ( NewStep ) Area0 = Area
-  IF ( .NOT. ListGetLogical( Params,'Recession Area At End', Found ) ) Area = 0.5_dp * ( Area + Area0 )
+  AtEnd = ListGetLogical( Params,'Recession End Of Step', Found )
+  IF ( NewStep ) THEN
+    Area0 = Area
+    IF ( ALLOCATED( LoadOld ) ) Load0 = LoadOld
+  END IF
+  IF ( .NOT. AtEnd ) Area = 0.5_dp * ( Area + Area0 )
+  IF ( .NOT. ALLOCATED( LoadOld ) ) ALLOCATE( LoadOld( Mesh % NumberOfNodes ), SOURCE = 0.0_dp )
 
   Charge = Charge0
   Volume = Volume0
@@ -177,6 +184,8 @@ SUBROUTINE SurfaceRecession( Model,Solver,dt,Transient )
     i = Rec % Perm(j)
     IF ( l == 0 .OR. i == 0 ) CYCLE
     F = fac * Loads % Values(l)
+    LoadOld(j) = F
+    IF ( .NOT. AtEnd .AND. ALLOCATED( Load0 ) ) F = 0.5_dp * ( F + Load0(j) )
     t = Area(:,j)
     WHERE( Fixed(:,j) ) t = 0.0_dp
     s = SUM( t * Area(:,j) )

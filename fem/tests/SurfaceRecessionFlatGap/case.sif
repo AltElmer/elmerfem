@@ -88,7 +88,7 @@ Boundary Condition 3
 End
 
 ! Area after 10 steps of 1 V on a gap that starts with 2 mm: 2 mm times
-! g(k+1) = ( g(k) + sqrt( g(k)^2 + 4 K sigma U dt ) ) / 2
+! the solution of the trapezoidal rule for g' = K sigma U / g (first step: implicit Euler)
 Solver 4 :: Show Norm Index = 1
-Solver 4 :: Reference Norm = Real 4.214316783820e-06
+Solver 4 :: Reference Norm = Real 4.214805976364e-06
 Solver 4 :: Reference Norm Tolerance = Real 1.0e-7

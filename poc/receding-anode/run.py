@@ -152,7 +152,7 @@ def full(n, end=False) -> dict:
           "  Nonlinear System Convergence Tolerance = 1.0e-7\n" + DIR + "End\n")
     s += ("Solver 5\n  Equation = \"Heat\"\n  Procedure = \"HeatSolve\" \"HeatSolver\"\n  Variable = Temperature\n"
           "  Stabilize = Logical True\n  Calculate Loads = Logical True\n" + DIR + "End\n")
-    s += MOVE.format(a=6, b=7, c=8, extra="  Recession Area At End = Logical True\n" if end else "") + p.VTU.format(n=9, name="res")
+    s += MOVE.format(a=6, b=7, c=8, extra="  Recession End Of Step = Logical True\n" if end else "") + p.VTU.format(n=9, name="res")
     s += p.SAVELINE.format(n=10, when="After Timestep", name="line", extra="  File Append = Logical False\n")
     wall = "  Velocity 1 = Real 0\n  Velocity 2 = Real 0\n"
     s += bc(1, 1, "  Body Id = 2\n  External Conductivity = Equals \"Film Conductance\"\n  Current Density = Equals \"Film Current Load\"\n"
@@ -205,16 +205,16 @@ def main() -> int:
         hum.append(Y.max() - Y[np.abs(X - L / 2) > 3e-3].mean())
     hum = np.array(hum)
     print("full case: volume against charge %s" % ["%.1e" % e for e in d])
-    print("with the area at the end only %s, order %.2f" % (["%.1e" % e for e in de], od))
+    print("with load and area at the end of the step %s, order %.2f" % (["%.1e" % e for e in de], od))
     print("heat carried out against power %+.2e, power %.1f W/m" % (b["heat"], b["power"]))
     print("hump %.4f -> %.4f mm, current %.1f -> %.1f A/m" % (1e3 * HUMP, 1e3 * hum[-1], b["current"][0], b["current"][-1]))
     print("largest gas fraction %.2f, largest heating %.2f K" % (b["field"]["gas fraction"].max(), b["field"]["temperature"].max() - T0))
-    gates = {"1 volume equals the charge, 0.1 %": d[-1] < 1e-3, "1 order 1 in the time step, area at the end": od >= 1.0,
+    gates = {"1 volume equals the charge, 0.1 %": d[-1] < 1e-3, "1 order 1 in the time step, end of step": od >= 1.0,
              "2 flat anode: gap against closed form, 0.1 %": ef[-1] < 1e-3, "3 heat balance, 1 %": abs(b["heat"]) < 0.01,
              "4 the hump gets lower in every step": bool((np.diff(np.r_[HUMP, hum]) < 0).all()),
              "control: current of the first step fails gate 2": ec > 1e-3}
     (HERE / "results.json").write_text(json.dumps({
-        "steps": ns, "flat_error": ef, "flat_control": ec, "volume_defect": [q["defect"] for q in r], "volume_defect_area_at_end": [q["defect"] for q in re], "order_area_at_end": od,
+        "steps": ns, "flat_error": ef, "flat_control": ec, "volume_defect": [q["defect"] for q in r], "volume_defect_end_of_step": [q["defect"] for q in re], "order_end_of_step": od,
         "heat": b["heat"], "hump_mm": (1e3 * hum).tolist(), "current": b["current"].tolist(),
         "gates": {k: bool(v) for k, v in gates.items()}}, indent=1))
     figure(b, hum, steps, ln, ns, d, de, od)
@@ -247,8 +247,8 @@ def figure(b, hum, steps, ln, ns, d, de, od):
     a.plot(b["time"], b["current"], color="#d1495b")
     a.set(xlabel="time [s]", ylabel="current [A/m]", title="Current at constant voltage")
     e = f.add_subplot(g[1, 2])
-    e.loglog(TEND / np.array(ns), de, "o-", color="#777777", label="area at the end of the step, order %.2f" % od)
-    e.loglog(TEND / np.array(ns), d, "o-", color="#30638e", label="mean area over the step (default)")
+    e.loglog(TEND / np.array(ns), de, "o-", color="#777777", label="end of the step, order %.2f" % od)
+    e.loglog(TEND / np.array(ns), d, "o-", color="#30638e", label="mean over the step (default)")
     e.set_xticks(TEND / np.array(ns), ["%g" % v for v in TEND / np.array(ns)])
     e.minorticks_off()
     e.set(xlabel="time step [s]", ylabel="|volume / (K charge) - 1|", title="Removed volume against Faraday charge")
