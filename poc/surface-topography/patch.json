@@ -1,0 +1,17 @@
+{
+ "largest": 0.0032808664004733146,
+ "mean": 0.002198709093879092,
+ "nodes": [
+  11787,
+  63468
+ ],
+ "control_a": 0.32565090601378943,
+ "control_b": 0.14908909557189043,
+ "gates": {
+  "1 current density at every node, 1 %": true,
+  "2 mean, 0.5 %": true,
+  "3 at most a third of the nodes": true,
+  "control a: mean of the anode fails gate 1": true,
+  "control b: smooth cell alone fails gate 1": true
+ }
+}
