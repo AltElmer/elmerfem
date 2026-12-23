@@ -1,0 +1,64 @@
+! Nodal loads when the voltage is switched off. The right-hand side is then zero and the
+! solver returns without a solve. The loads kept the values of the time step before.
+Check Keywords Warn
+
+Header
+  Mesh DB "." "cell"
+End
+
+Simulation
+  Max Output Level = 5
+  Coordinate System = Cartesian 2D
+  Simulation Type = Transient
+  Timestepping Method = BDF
+  BDF Order = 1
+  Timestep Sizes = Real 1.0
+  Timestep Intervals = 2
+  Steady State Max Iterations = 1
+End
+
+Body 1
+  Equation = 1
+  Material = 1
+End
+
+Equation 1
+  Active Solvers(1) = 1
+End
+
+Material 1
+  Electric Conductivity = Real 1.0
+End
+
+Solver 1
+  Equation = "Potential"
+  Procedure = "StatCurrentSolve" "StatCurrentSolver"
+  Variable = "Potential"
+  Calculate Loads = Logical True
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPack
+End
+
+Solver 2
+  Exec Solver = After Timestep
+  Equation = "Scalars"
+  Procedure = "SaveData" "SaveScalars"
+  Variable 1 = "Potential Loads"
+  Operator 1 = "max"
+End
+
+Boundary Condition 1
+  Target Boundaries(1) = 4
+  Potential = Variable Time
+    Real MATC "tx < 1.5"
+End
+
+Boundary Condition 2
+  Target Boundaries(1) = 2
+  Potential = Real 0
+End
+
+! The voltage is off in the second step, so there is no current
+Solver 2 :: Show Norm Index = 1
+Solver 2 :: Reference Norm = Real 0.0
+Solver 2 :: Reference Norm Tolerance = Real 1.0e-10
