@@ -1,0 +1,76 @@
+! Steady film on a flat electrode, coupled to Butler-Volmer kinetics and to the
+! potential of the electrolyte. The reference is the closed form at the end.
+Check Keywords Warn
+Header
+  Mesh DB "." "cell"
+End
+Simulation
+  Max Output Level = 5
+  Coordinate System = Cartesian 2D
+  Simulation Type = Steady
+  Steady State Max Iterations = 60
+  Steady State Min Iterations = 3
+End
+Body 1
+  Target Bodies(1) = 1
+  Equation = 1
+  Material = 1
+End
+Body 2
+  Name = "surface"
+  Equation = 2
+  Material = 2
+End
+Equation 1
+  Active Solvers(1) = 2
+End
+Equation 2
+  Active Solvers(1) = 1
+End
+Material 1
+  Electric Conductivity = Real 15
+End
+Solver 1
+  Equation = "Film"
+  Procedure = "SurfaceFilm" "SurfaceFilmSolver"
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPack
+  Steady State Convergence Tolerance = 1.0e-12
+  Nonlinear System Relaxation Factor = 0.5
+End
+Solver 2
+  Equation = "Potential"
+  Procedure = "StatCurrentSolve" "StatCurrentSolver"
+  Variable = "Potential"
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPack
+  Steady State Convergence Tolerance = 1.0e-12
+End
+Material 2
+  Metal Potential = Real 2
+  Exchange Current Density = Real 5
+  Anodic Slope = Real 12
+  Cathodic Slope = Real 12
+  Equilibrium Potential = Real 0.3
+  Limiting Current Density = Real 2500
+  Film Resistance = Variable Film Thickness
+    Real MATC "60000*tx"
+  Film Generation = Variable Film Current Density
+    Real MATC "2e-12*tx"
+  Film Removal Rate = Real 0.05
+End
+Boundary Condition 1
+  Target Boundaries(1) = 1
+  Body Id = 2
+  External Conductivity = Equals "Film Conductance"
+  Current Density = Equals "Film Current Load"
+End
+Boundary Condition 2
+  Target Boundaries(1) = 3
+  Potential = Real 0
+End
+
+! Film thickness a j/k, with j from the root of
+!   eta + rho d j + j L/sigma = U - Ueq,  j = f(eta)  (one equation, solved outside Elmer)
+Solver 1 :: Reference Norm = Real 2.642300888699e-08
+Solver 1 :: Reference Norm Tolerance = Real 1.0e-8
