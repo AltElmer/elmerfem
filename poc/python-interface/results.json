@@ -1,0 +1,18 @@
+{
+ "difference": [
+  1.157074798135058e-14,
+  1.7763568394002505e-14
+ ],
+ "ms_memory": 615.1403500007291,
+ "ms_files": 1189.5101000009163,
+ "ms_linear_memory": 41.741700002603466,
+ "ms_linear_files": 471.83230000155163,
+ "control": 2.253836184212749,
+ "voltage": 1.5932575824438575,
+ "gates": {
+  "1 potential and current equal the runs with files, 1e-10": true,
+  "2 no file changed while solving": true,
+  "3 at least 5 times less time": false,
+  "control: set without solve fails gate 1": true
+ }
+}
