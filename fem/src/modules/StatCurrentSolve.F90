@@ -59,7 +59,117 @@ MODULE StatCurrentSolveFront
         MASS(:,:), STIFF(:,:), FORCE(:), CondGvec(:,:)
   END TYPE StatCurrentVecScratch_t
 
+  ! One charged species of the optional diffusion current. The handles are
+  ! initialized in serial and shared by the threads, as in the solver itself.
+  TYPE DiffCurrentSpecies_t
+    TYPE(Variable_t), POINTER :: Var => NULL()
+    TYPE(ValueHandle_t) :: Diffusivity_h, Charge_h
+  END TYPE DiffCurrentSpecies_t
+
+  TYPE(DiffCurrentSpecies_t), ALLOCATABLE, SAVE :: DiffSpecies(:)
+  REAL(KIND=dp), SAVE :: FaradayConst = 96485.33212_dp
+
 CONTAINS
+
+!------------------------------------------------------------------------------
+!> Read the optional multi-ion diffusion current. It is enabled with
+!> "Diffusion Current Species = Integer N" and "Diffusion Current Variable i",
+!> i=1..N. Each scalar field uses the material properties "<name> Diffusivity"
+!> and "<name> Ion Charge", the same names that AdvectionDiffusion reads. The
+!> current density of the solver is then
+!>   J = -conductivity*grad(potential) - Faraday*sum_i( z_i*D_i*grad(c_i) ).
+!> Must be called in serial. Returns .FALSE. when the feature is not in use.
+!------------------------------------------------------------------------------
+  FUNCTION InitDiffusionCurrent( Model, Solver ) RESULT( Active )
+    TYPE(Model_t) :: Model
+    TYPE(Solver_t) :: Solver
+    LOGICAL :: Active
+
+    TYPE(ValueList_t), POINTER :: Params
+    CHARACTER(:), ALLOCATABLE :: str
+    CHARACTER(*), PARAMETER :: Caller = 'InitDiffusionCurrent'
+    INTEGER :: i, m
+    LOGICAL :: Found
+
+    Params => Solver % Values
+    IF ( ALLOCATED( DiffSpecies ) ) DEALLOCATE( DiffSpecies )
+
+    m = ListGetInteger( Params,'Diffusion Current Species', Active, minv=1 )
+    IF ( .NOT. Active ) RETURN
+
+    IF ( ListCheckPresent( Params,'Current Control') .OR. &
+        ListCheckPresent( Params,'Power Control') ) CALL Fatal( Caller, &
+        'The diffusion current is not compatible with power or current control!')
+    IF ( ListGetLogical( Params,'Adaptive Mesh Refinement', Found ) ) CALL Fatal( Caller, &
+        'The diffusion current is not included in the adaptive error indicators!')
+
+    Found = .FALSE.
+    IF ( ASSOCIATED( Model % Constants ) ) THEN
+      FaradayConst = ListGetConstReal( Model % Constants,'Faraday Constant', Found )
+    END IF
+    IF ( .NOT. Found ) FaradayConst = 96485.33212_dp
+
+    ALLOCATE( DiffSpecies(m) )
+    DO i=1,m
+      str = ListGetString( Params,'Diffusion Current Variable '//I2S(i), Found )
+      IF ( .NOT. Found ) CALL Fatal( Caller,'Missing "Diffusion Current Variable '//I2S(i)//'"')
+
+      DiffSpecies(i) % Var => VariableGet( Solver % Mesh % Variables, str )
+      IF ( .NOT. ASSOCIATED( DiffSpecies(i) % Var ) ) CALL Fatal( Caller, &
+          'Diffusion current variable does not exist: '//TRIM(str) )
+      IF ( DiffSpecies(i) % Var % Dofs /= 1 ) CALL Fatal( Caller, &
+          'Diffusion current variable should be scalar: '//TRIM(str) )
+
+      CALL ListInitElementKeyword( DiffSpecies(i) % Diffusivity_h,'Material', &
+          TRIM(str)//' Diffusivity', UnfoundFatal = .TRUE. )
+      CALL ListInitElementKeyword( DiffSpecies(i) % Charge_h,'Material', &
+          TRIM(str)//' Ion Charge', UnfoundFatal = .TRUE. )
+    END DO
+
+    CALL Info( Caller,'Number of species in the diffusion current: '//I2S(m), Level=6 )
+  END FUNCTION InitDiffusionCurrent
+
+!------------------------------------------------------------------------------
+!> The vector F*sum_i( z_i*D_i*grad(c_i) ) at one integration point.
+!------------------------------------------------------------------------------
+  FUNCTION DiffusionCurrentAtIp( Element, n, dim, Basis, dBasisdx, t ) RESULT( DiffCurr )
+    TYPE(Element_t), POINTER :: Element
+    INTEGER, INTENT(IN) :: n, dim, t
+    REAL(KIND=dp), INTENT(IN) :: Basis(:), dBasisdx(:,:)
+    REAL(KIND=dp) :: DiffCurr(3)
+
+    REAL(KIND=dp) :: z, D, Grad(3), c(n)
+    REAL(KIND=dp), POINTER :: Dtensor(:,:)
+    INTEGER :: i, j, Drank
+    LOGICAL :: Found
+
+    DiffCurr = 0.0_dp
+    DO i=1,SIZE( DiffSpecies )
+      IF ( ANY( DiffSpecies(i) % Var % Perm( Element % NodeIndexes(1:n) ) == 0 ) ) &
+          CALL Fatal('DiffusionCurrentAtIp', &
+          'Species is not defined on an active element: '//TRIM(DiffSpecies(i) % Var % Name) )
+      c = DiffSpecies(i) % Var % Values( &
+          DiffSpecies(i) % Var % Perm( Element % NodeIndexes(1:n) ) )
+      Grad = 0.0_dp
+      DO j=1,dim
+        Grad(j) = SUM( dBasisdx(1:n,j) * c )
+      END DO
+
+      z = ListGetElementReal( DiffSpecies(i) % Charge_h, Basis, Element, Found, GaussPoint = t )
+      D = ListGetElementReal( DiffSpecies(i) % Diffusivity_h, Basis, Element, Found, &
+          GaussPoint = t, Rdim = Drank, Rtensor = Dtensor )
+
+      SELECT CASE( Drank )
+      CASE( 0 )
+        DiffCurr(1:dim) = DiffCurr(1:dim) + z * D * Grad(1:dim)
+      CASE( 1 )
+        DiffCurr(1:dim) = DiffCurr(1:dim) + z * Dtensor(1:dim,1) * Grad(1:dim)
+      CASE DEFAULT
+        DiffCurr(1:dim) = DiffCurr(1:dim) + z * MATMUL( Dtensor(1:dim,1:dim), Grad(1:dim) )
+      END SELECT
+    END DO
+    DiffCurr = FaradayConst * DiffCurr
+  END FUNCTION DiffusionCurrentAtIp
 
   FUNCTION LegacyAssembly( Solver ) RESULT( Legacy )
     TYPE(Solver_t) :: Solver
@@ -81,6 +191,9 @@ CONTAINS
     LOGICAL :: Transient
 
     TYPE(C_FUNPTR) :: Proc
+
+    IF ( ListCheckPresent( Solver % Values,'Diffusion Current Species') ) &
+        CALL Fatal('StatCurrentSolver','The diffusion current is not available with "Legacy Assembly"!')
 
     Proc = GetProcAddr( 'StatCurrentSolveLegacy '//TRIM(Entry), abort = .FALSE. )
     IF ( .NOT. C_ASSOCIATED( Proc ) ) CALL Fatal( 'StatCurrentSolver', &
@@ -231,7 +344,7 @@ SUBROUTINE StatCurrentSolver( Model,Solver,dt,Transient )
   REAL(KIND=dp) :: Norm
   INTEGER :: n, nb, nd, t, active, dim, RelOrder
   INTEGER :: iter, maxiter, nColours, col, totelem, nthr
-  LOGICAL :: Found, VecAsm, AxiSymmetric, HarmonicMode
+  LOGICAL :: Found, VecAsm, AxiSymmetric, HarmonicMode, DiffCurrent
   TYPE(ValueList_t), POINTER :: Params
   TYPE(Mesh_t), POINTER :: Mesh
   CHARACTER(*), PARAMETER :: Caller = 'StatCurrentSolver'
@@ -349,6 +462,8 @@ SUBROUTINE StatCurrentSolver( Model,Solver,dt,Transient )
     END IF
     IF( .NOT. Found ) Eps0 = 8.854187817d-12
 
+    DiffCurrent = InitDiffusionCurrent( Model, Solver )
+
     CALL ResetTimer( Caller//'BulkAssembly' )
 
     !$OMP PARALLEL &
@@ -459,7 +574,7 @@ CONTAINS
 !------------------------------------------------------------------------------
     REAL(KIND=dp), POINTER  :: CondAtIpVec(:), EpsAtIpVec(:), SourceAtIpVec(:)
     REAL(KIND=dp), POINTER :: CondTensor(:,:)
-    REAL(KIND=dp) :: weight, A, CondScalarDummy
+    REAL(KIND=dp) :: weight, A, CondScalarDummy, DiffCurr(3)
     LOGICAL :: Stat,Found, Pref
     INTEGER :: i,j,t,p,q,dim,ngp,allocstat,tid,CondRank
     TYPE(GaussIntegrationPoints_t) :: IP
@@ -596,6 +711,16 @@ CONTAINS
       CALL LinearForms_UdotF(ngp, nd, Basis, DetJVec, SourceAtIpVec, FORCE)
     END IF
 
+    ! diffusion current of the ions: FORCE=FORCE-(F*sum(z*D*grad(c)),grad(v))
+    IF( DiffCurrent ) THEN
+      DO t=1,ngp
+        DiffCurr = DiffusionCurrentAtIp( Element, n, dim, Basis(t,:), dBasisdx(t,:,:), t )
+        DO i=1,dim
+          FORCE(1:nd) = FORCE(1:nd) - DetJVec(t) * DiffCurr(i) * dBasisdx(t,1:nd,i)
+        END DO
+      END DO
+    END IF
+
     IF(Transient .OR. HarmonicMode ) CALL Default1stOrderTime(MASS,STIFF,FORCE,UElement=Element)
     CALL CondensateP( nd-nb, nb, STIFF, FORCE )
 
@@ -620,7 +745,7 @@ CONTAINS
     REAL(KIND=dp), ALLOCATABLE :: Basis(:),dBasisdx(:,:)
     REAL(KIND=dp), ALLOCATABLE :: MASS(:,:), STIFF(:,:), FORCE(:)
     REAL(KIND=dp) :: weight
-    REAL(KIND=dp) :: SourceAtIp, EpsAtIp, CondAtIp, DetJ, A
+    REAL(KIND=dp) :: SourceAtIp, EpsAtIp, CondAtIp, DetJ, A, DiffCurr(3)
     REAL(KIND=dp), POINTER :: CondTensor(:,:)
     REAL(KIND=dp), ALLOCATABLE :: CondG(:,:)
     LOGICAL :: Stat,Found
@@ -701,6 +826,14 @@ CONTAINS
       SourceAtIP = ListGetElementReal( SourceCoeff_h, Basis, Element, Found )
       IF( Found ) THEN
         FORCE(1:nd) = FORCE(1:nd) + Weight * SourceAtIP * Basis(1:nd)
+      END IF
+
+      ! diffusion current of the ions (F*sum(z*D*grad(c)),grad(v)):
+      ! -----------------------------------------------------------
+      IF( DiffCurrent ) THEN
+        DiffCurr = DiffusionCurrentAtIp( Element, n, dim, Basis, dBasisdx, t )
+        FORCE(1:nd) = FORCE(1:nd) - Weight * &
+            MATMUL( dBasisdx(1:nd,1:dim), DiffCurr(1:dim) )
       END IF
     END DO
 
@@ -831,7 +964,7 @@ SUBROUTINE StatCurrentSolver_post( Model,Solver,dt,Transient )
   INTEGER, POINTER :: WeightPerm(:)
   CHARACTER(*), PARAMETER :: Caller = 'StatCurrentSolver_post'
   LOGICAL :: CalcCurrent, CalcField, CalcHeating, NeedScaling, ConstantWeights, &
-      Axisymmetric, CalcAvePotential, Control
+      Axisymmetric, CalcAvePotential, Control, DiffCurrent
   TYPE(ValueList_t), POINTER :: Params
   REAL(KIND=dp) :: HeatingTot, Voltot
   REAL(KIND=dp), POINTER :: CondTensor(:,:)
@@ -941,6 +1074,8 @@ SUBROUTINE StatCurrentSolver_post( Model,Solver,dt,Transient )
   END IF
   IF( .NOT. Found ) Eps0 = 8.854187817d-12
 
+  DiffCurrent = InitDiffusionCurrent( Model, Solver )
+
   CALL Info(Caller,'Calculating local field values',Level=12)
   HeatingTot = 0.0_dp
   VolTot = 0.0_dp
@@ -1011,7 +1146,7 @@ CONTAINS
     REAL(KIND=dp), ALLOCATABLE :: Basis(:),dBasisdx(:,:),ElementPot(:)
     REAL(KIND=dp) :: weight
     REAL(KIND=dp) :: SourceAtIp, EpsAtIp, CondAtIp, DetJ
-    REAL(KIND=dp) :: Grad(3), CondGrad(3), Heat
+    REAL(KIND=dp) :: Grad(3), CondGrad(3), DiffCurr(3), Heat
     LOGICAL :: Stat,Found
     INTEGER :: i,j,t,p,q,dim,m,allocstat
     TYPE(GaussIntegrationPoints_t) :: IP
@@ -1074,7 +1209,8 @@ CONTAINS
         END DO
       END IF
 
-      ! Compute the volume current: J = cond (-grad Phi)
+      ! Compute the volume current: J = cond (-grad Phi), and the optional
+      ! diffusion current -F*sum(z*D*grad(c)) of the ions.
       !------------------------------------------------------------------------------
       IF( CondRank == 0 ) THEN
         CondGrad(1:dim) = CondAtIp * Grad(1:dim)
@@ -1087,8 +1223,10 @@ CONTAINS
       END IF
 
       IF( CalcCurrent ) THEN
+        DiffCurr = 0.0_dp
+        IF( DiffCurrent ) DiffCurr = DiffusionCurrentAtIp( Element, n, dim, Basis, dBasisdx, t )
         DO j=1,dim
-          Force(2+j,1:n) = Force(2+j,1:n) - CondGrad(j) * Weight * Basis(1:n)
+          Force(2+j,1:n) = Force(2+j,1:n) - ( CondGrad(j) + DiffCurr(j) ) * Weight * Basis(1:n)
         END DO
       END IF
 
