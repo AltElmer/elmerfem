@@ -1,0 +1,59 @@
+! Coaxial cylinders with a given current density on the inner one. The bulk terms of
+! the vectorized assembly must carry the same factor 2*pi as the boundary terms. A
+! case with fixed potentials only does not notice it.
+Check Keywords Warn
+
+Header
+  Mesh DB "." "cell"
+End
+
+Simulation
+  Max Output Level = 5
+  Coordinate System = Axi Symmetric
+  Simulation Type = Steady
+  Steady State Max Iterations = 1
+End
+
+Body 1
+  Equation = 1
+  Material = 1
+End
+
+Equation 1
+  Active Solvers(2) = 1 2
+End
+
+Material 1
+  Electric Conductivity = Real 2.0
+End
+
+Solver 1
+  Equation = "Potential"
+  Procedure = "StatCurrentSolve" "StatCurrentSolver"
+  Variable = "Potential"
+  Vector Assembly = Logical True
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPack
+End
+
+Solver 2
+  Equation = "Scalars"
+  Procedure = "SaveData" "SaveScalars"
+  Variable 1 = "Potential"
+  Operator 1 = "max"
+End
+
+Boundary Condition 1
+  Target Boundaries(1) = 4
+  Current Density = Real 100.0
+End
+
+Boundary Condition 2
+  Target Boundaries(1) = 2
+  Potential = Real 0
+End
+
+! Potential at the inner radius, J a/sigma ln(b/a)
+Solver 2 :: Show Norm Index = 1
+Solver 2 :: Reference Norm = Real 5.4930614433e-01
+Solver 2 :: Reference Norm Tolerance = Real 1.0e-4

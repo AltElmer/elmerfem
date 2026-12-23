@@ -690,11 +690,10 @@ CONTAINS
       DetJVec(i) = IP % s(i) * DetJVec(i)
     END DO
 
-    ! Axisymmetric/cylindric-symmetric: the integration measure is r dr dz
-    ! instead of dr dz -- mirrors the scalar LocalMatrix's own
-    ! "Weight = Weight * r", batched over all Gauss points at once.
+    ! Axisymmetric/cylindric-symmetric: the integration measure is 2*pi*r dr dz
+    ! as in the scalar LocalMatrix and in the boundary terms, batched over all Gauss points at once.
     IF( AxiSymmetric ) THEN
-      DetJVec(1:ngp) = DetJVec(1:ngp) * MATMUL( Basis(1:ngp,1:n), Nodes % x(1:n) )
+      DetJVec(1:ngp) = 2 * PI * DetJVec(1:ngp) * MATMUL( Basis(1:ngp,1:n), Nodes % x(1:n) )
     END IF
 
     ! diffusivity term: STIFF=STIFF+(eps*grad(u),grad(v))
@@ -1240,6 +1239,13 @@ CONTAINS
       !$OMP ATOMIC UPDATE
       EnergyTot = EnergyTot + Weight * Heat
     END DO
+
+    ! The integral of a basis function vanishes at the corners of a quadratic
+    ! triangle and is negative at those of a tetrahedron. It is no weight for an
+    ! average then: use an equal share of the element for all of its nodes.
+    IF( ANY( Force(1,1:n) <= 1.0d-6 * SUM( Force(1,1:n) ) / n ) ) THEN
+      Force(1,1:n) = SUM( Force(1,1:n) ) / n
+    END IF
 
     ! WeightVector is likewise shared; nodes are shared between elements so
     ! different threads can update the same entries — ATOMIC doesn't apply to

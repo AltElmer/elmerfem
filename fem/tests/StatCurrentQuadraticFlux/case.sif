@@ -1,0 +1,58 @@
+! Nodal current density on six-node triangles in a uniform field. The integral of
+! the basis functions is zero at the corners and cannot be the weight there.
+Check Keywords Warn
+
+Header
+  Mesh DB "." "cell"
+End
+
+Simulation
+  Max Output Level = 5
+  Coordinate System = Cartesian 2D
+  Simulation Type = Steady
+  Steady State Max Iterations = 1
+End
+
+Body 1
+  Equation = 1
+  Material = 1
+End
+
+Equation 1
+  Active Solvers(2) = 1 2
+End
+
+Material 1
+  Electric Conductivity = Real 2.0
+End
+
+Solver 1
+  Equation = "Potential"
+  Procedure = "StatCurrentSolve" "StatCurrentSolver"
+  Variable = "Potential"
+  Calculate Volume Current = Logical True
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPack
+End
+
+Solver 2
+  Equation = "Scalars"
+  Procedure = "SaveData" "SaveScalars"
+  Variable 1 = "Volume Current 1"
+  Operator 1 = "min abs"
+End
+
+Boundary Condition 1
+  Target Boundaries(1) = 4
+  Potential = Real 1
+End
+
+Boundary Condition 2
+  Target Boundaries(1) = 2
+  Potential = Real 0
+End
+
+! The current density is 2 at every node
+Solver 2 :: Show Norm Index = 1
+Solver 2 :: Reference Norm = Real 2.0
+Solver 2 :: Reference Norm Tolerance = Real 1.0e-8
