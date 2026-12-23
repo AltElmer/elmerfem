@@ -28,7 +28,7 @@
 !> ElmerSolver has the modes for this already (its first argument): 1 loads the
 !> model and 2 solves with it. All functions return 0 when they did what was asked.
 !> Fields are not copied. An error inside Elmer ends the whole process. There is one
-!> model at a time and it runs in serial.
+!> case per process and it runs in serial.
 !------------------------------------------------------------------------------
 MODULE ElmerLibraryUtils
   USE ISO_C_BINDING
@@ -36,7 +36,7 @@ MODULE ElmerLibraryUtils
   USE ModelDescription, ONLY : FreeModel
   IMPLICIT NONE
 
-  LOGICAL, SAVE :: Loaded = .FALSE.
+  LOGICAL, SAVE :: Loaded = .FALSE., Used = .FALSE.
   TYPE(ArgStr_t), SAVE :: args(1)     ! the sif file, also needed to solve
 
   INTERFACE
@@ -95,8 +95,9 @@ INTEGER(C_INT) FUNCTION elmer_load( sif ) BIND(C,NAME='elmer_load') RESULT( ierr
   IMPLICIT NONE
   CHARACTER(KIND=C_CHAR), INTENT(IN) :: sif(*)
   ierr = 1
-  IF( Loaded ) RETURN
+  IF( Used ) RETURN
   args(1) % astr = FromC( sif )
+  Used = .TRUE.
   CALL ElmerSolver( 1, args, 1 )
   Loaded = .TRUE.
   ierr = 0
