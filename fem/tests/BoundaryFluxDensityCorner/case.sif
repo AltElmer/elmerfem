@@ -1,0 +1,82 @@
+! Current density from nodal loads where two electrodes share a corner. The exact
+! solution is exp(x) cos(y).
+Check Keywords Warn
+
+Header
+  Mesh DB "." "cell"
+End
+
+Simulation
+  Max Output Level = 5
+  Coordinate System = Cartesian 2D
+  Simulation Type = Steady
+  Steady State Max Iterations = 1
+End
+
+Body 1
+  Equation = 1
+  Material = 1
+End
+
+Equation 1
+  Active Solvers(3) = 1 2 3
+End
+
+Material 1
+  Electric Conductivity = Real 2.0
+End
+
+Solver 1
+  Equation = "Potential"
+  Procedure = "StatCurrentSolve" "StatCurrentSolver"
+  Variable = "Potential"
+  Calculate Loads = Logical True
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPack
+End
+
+Solver 2
+  Equation = "Density"
+  Procedure = "BoundaryFluxDensity" "BoundaryFluxDensity"
+End
+
+Solver 3
+  Equation = "Scalars"
+  Procedure = "SaveData" "SaveScalars"
+  Variable 1 = "Flux Density 2"
+  Operator 1 = "max"
+End
+
+Boundary Condition 1
+  Target Boundaries(1) = 1
+  Flux Density = Logical True
+  Potential = Variable Coordinate 1, Coordinate 2
+    Real MATC "exp(tx(0))*cos(tx(1))"
+End
+
+Boundary Condition 2
+  Target Boundaries(1) = 2
+  Flux Density = Logical True
+  Potential = Variable Coordinate 1, Coordinate 2
+    Real MATC "exp(tx(0))*cos(tx(1))"
+End
+
+Boundary Condition 3
+  Target Boundaries(1) = 3
+  Flux Density = Logical True
+  Potential = Variable Coordinate 1, Coordinate 2
+    Real MATC "exp(tx(0))*cos(tx(1))"
+End
+
+Boundary Condition 4
+  Target Boundaries(1) = 4
+  Flux Density = Logical True
+  Potential = Variable Coordinate 1, Coordinate 2
+    Real MATC "exp(tx(0))*cos(tx(1))"
+End
+
+! Largest density on the side x = 1 is 2 e at the corner with y = 0. The nodal loads
+! mix it with the density of the other side.
+Solver 3 :: Show Norm Index = 1
+Solver 3 :: Reference Norm = Real 5.4365636569e+00
+Solver 3 :: Reference Norm Tolerance = Real 1.0e-2
