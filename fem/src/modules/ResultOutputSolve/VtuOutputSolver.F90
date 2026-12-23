@@ -380,6 +380,9 @@ SUBROUTINE VtuOutputSolver( Model,Solver,dt,TransientSimulation )
     CALL Info(Caller,'Using single precision arithmetics in output!',Level=7)
   END IF
 
+  AsciiDigits = GetInteger( Params,'Ascii Output Digits',GotIt)
+  IF(.NOT. GotIt ) AsciiDigits = 7
+
   IF( SinglePrec ) THEN
     PrecBits = 32
     PrecSize = KIND( SingleWrk )
@@ -751,8 +754,6 @@ CONTAINS
 
     ! Initialize the auxiliary module for buffered writing
     !--------------------------------------------------------------
-    AsciiDigits = GetInteger( Params,'Ascii Output Digits',GotIt)
-    IF(.NOT. GotIt ) AsciiDigits = 7
     CALL AscBinWriteInit( AsciiOutput, SinglePrec, VtuUnit, BufferSize, AsciiDigits )
 
     ! Linefeed character
