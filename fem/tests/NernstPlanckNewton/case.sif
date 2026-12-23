@@ -1,0 +1,83 @@
+! Binary salt between two electrodes of the same metal at 75 % of the limiting
+! current: potential, cation and Butler-Volmer kinetics in one Newton iteration.
+! The norm is checked against the closed-form profiles: c linear with mean c0,
+! phi = phi_c + RT/(2F) ln(c/c_c).
+Check Keywords Warn
+Header
+  Mesh DB "." "cell"
+End
+Simulation
+  Max Output Level = 7
+  Coordinate System = Cartesian 2D
+  Simulation Type = Transient
+  Timestepping Method = BDF
+  BDF Order = 1
+  Timestep Sizes = Real 1.0e4
+  Timestep Intervals = 5
+  Output Intervals = 0
+  Steady State Max Iterations = 1
+End
+Constants
+  Faraday Constant = Real 96485.33212
+  Gas Constant = Real 8.314462618
+End
+Body 1
+  Target Bodies(1) = 1
+  Equation = 1
+  Material = 1
+  Initial Condition = 1
+End
+Equation 1
+  Active Solvers(1) = 1
+End
+Initial Condition 1
+  Electrolyte Potential = Real 0.085149767687867264
+  Concentration = Real 100.0
+End
+Material 1
+  Species 1 Diffusivity = Real 7.2e-10
+  Species 1 Charge = Real 2
+  Counter Ion Diffusivity = Real 1.065e-09
+  Counter Ion Charge = Real -2
+End
+Solver 1
+  Equation = "Electrolyte"
+  Procedure = "NernstPlanckSolve" "NernstPlanckSolver"
+  Number Of Species = Integer 1
+  Newton Potential Step = Real 0.05
+  Newton Tolerance = Real 1.0e-9
+  Newton Max Iterations = Integer 200
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPack
+End
+Boundary Condition 1
+  Target Boundaries(1) = 4
+  Name = "anode"
+  Electrode Potential = Real 0.17029953537573453
+  Equilibrium Potential = Real 0
+  Exchange Current Density = Real 5
+  Anodic Slope = Real 38.921744495609111
+  Cathodic Slope = Real 38.921744495609111
+  Reaction Electrons = Real 2
+  Species 1 Stoichiometry = Real 1
+  Kinetic Species = Integer 1
+  Reference Concentration = Real 100
+  Cathodic Reaction Order = Real 1
+End
+Boundary Condition 2
+  Target Boundaries(1) = 2
+  Name = "cathode"
+  Electrode Potential = Real 0
+  Equilibrium Potential = Real 0
+  Exchange Current Density = Real 5
+  Anodic Slope = Real 38.921744495609111
+  Cathodic Slope = Real 38.921744495609111
+  Reaction Electrons = Real 2
+  Species 1 Stoichiometry = Real 1
+  Kinetic Species = Integer 1
+  Reference Concentration = Real 100
+  Cathodic Reaction Order = Real 1
+End
+
+Solver 1 :: Reference Norm = Real 7.713121574273e+01
+Solver 1 :: Reference Norm Tolerance = Real 1.0e-6
