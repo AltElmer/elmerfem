@@ -1,0 +1,29 @@
+{
+ "closed_error": 3.9968028886505635e-15,
+ "open_defect": 1.2615799251772158e-10,
+ "void_error": 2.755462524817176e-12,
+ "void_control": 0.53524199845511,
+ "clearance_error": 1.90995953817108e-05,
+ "clearance_control": 1.0,
+ "trap_mm": [
+  4.0,
+  0.0
+ ],
+ "gas_ratio": 14.846247383479309,
+ "still_velocity": 2.4829488e-15,
+ "curtain": {
+  "top_velocity": 0.1063553,
+  "current_start": 59.99999999999975,
+  "current_end": 59.2924710524641
+ },
+ "gates": {
+  "1 closed cell: Faraday volume, 1e-8": true,
+  "2 open cell with flow: gas balance, 1e-6": true,
+  "3 uniform void: Bruggeman resistance, 1e-8": true,
+  "4 clearance time, 1 %": true,
+  "5 inverted cup traps, upright does not": true,
+  "6 uniform void drives no flow": true,
+  "control: constant conductivity fails gate 3": true,
+  "control: half the slip velocity fails gate 4": true
+ }
+}

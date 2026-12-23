@@ -1,0 +1,65 @@
+! Gas from Faraday's law in a closed cell. Nothing leaves, so the void follows from
+! the charge that has passed.
+Check Keywords Warn
+Header
+  Mesh DB "." "cell"
+End
+Simulation
+  Max Output Level = 5
+  Coordinate System = Cartesian 2D
+  Simulation Type = Transient
+  Timestepping Method = BDF
+  BDF Order = 1
+  Timestep Sizes = 0.10000000000000001
+  Timestep Intervals = 20
+  Output Intervals = 0
+  Steady State Max Iterations = 1
+End
+Body 1
+  Target Bodies(1) = 1
+  Equation = 1
+  Material = 1
+End
+Equation 1
+  Active Solvers(2) = 1 2
+End
+Material 1
+  Electric Conductivity = Variable Gas Fraction
+    Real MATC "15.0"
+  Gas Slip Velocity 1 = Real 0
+  Gas Slip Velocity 2 = Real 0
+  Gas Diffusivity = Real 1.0e3
+  Gas Hindrance Exponent = Real 0
+  Gas Molar Volume = Real 0.0245
+  Density = Real 1100
+  Viscosity = Real 1.5e-3
+End
+Solver 1
+  Equation = "Potential"
+  Procedure = "StatCurrentSolve" "StatCurrentSolver"
+  Variable = "Potential"
+  Calculate Loads = Logical True
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPack
+End
+Solver 2
+  Equation = "Gas"
+  Procedure = "GasFraction" "GasFractionSolver"
+  Nonlinear System Max Iterations = 1
+  Nonlinear System Convergence Tolerance = 1.0e-10
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPack
+End
+Boundary Condition 1
+  Target Boundaries(1) = 1
+  Potential = Real 0
+  Gas Electrons = Real 2
+End
+Boundary Condition 2
+  Target Boundaries(1) = 3
+  Potential = Real 2
+End
+
+! Strong dispersion makes the void uniform: a = I Vm t/(z F)/(cell area)
+Solver 2 :: Reference Norm = Real 1.904434549404e-02
+Solver 2 :: Reference Norm Tolerance = Real 1.0e-6
