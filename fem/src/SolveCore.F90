@@ -1385,6 +1385,7 @@ CONTAINS
         END IF
         Solver % Variable % Norm = 0.0_dp
         Solver % Variable % NonlinConverged = 1
+        CALL LoadsOfZeroSolution()
 
         RETURN
       END IF
@@ -1546,6 +1547,7 @@ CONTAINS
       END IF
       Solver % Variable % Norm = 0.0_dp
       Solver % Variable % NonlinConverged = 1
+      CALL LoadsOfZeroSolution()
 
       RETURN
     END IF
@@ -1882,6 +1884,29 @@ CONTAINS
    END IF
 
  CONTAINS
+
+    !> The solution is zero without a solve. The nodal loads must still be computed,
+    !> or they keep the values of the previous solve.
+    !------------------------------------------------------------------------------
+    SUBROUTINE LoadsOfZeroSolution()
+      TYPE(Variable_t), POINTER :: Loads
+      TYPE(Matrix_t), POINTER :: Bulk
+      LOGICAL :: DoIt, Found
+
+      IF( SkipLoads ) RETURN
+      Loads => VariableGet( Solver % Mesh % Variables, GetVarName(Solver % Variable)//' Loads' )
+      IF( .NOT. ASSOCIATED( Loads ) ) RETURN
+      DoIt = ListGetLogical( Solver % Values,'Calculate Loads',Found )
+      IF( Found .AND. .NOT. DoIt ) RETURN
+      Bulk => A
+      IF( PRESENT( BulkMatrix ) ) THEN
+        IF( ASSOCIATED( BulkMatrix ) ) Bulk => BulkMatrix
+      END IF
+      IF( .NOT. ASSOCIATED( Bulk % BulkValues ) ) RETURN
+      CALL CalculateLoads( Solver, Bulk, x, DOFs, .TRUE., Loads )
+      IF( BackRotation ) CALL BackRotateNTSystem( Loads % Values, Loads % Perm, DOFs )
+    END SUBROUTINE LoadsOfZeroSolution
+
 
 
    ! Sometimes the r.h.s. may abruptly diminish in value resulting to significant
