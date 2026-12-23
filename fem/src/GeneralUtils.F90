@@ -2883,7 +2883,9 @@ MODULE AscBinOutputUtils
   REAL(KIND=dp) :: RSum = 0.0_dp, Isum = 0.0_dp
   INTEGER :: Rcount = 0, Icount = 0, Scount = 0, Ssum = 0
 
-  SAVE :: AsciiOutput, SinglePrec, VtuUnit,  BufferSize, &
+  CHARACTER(LEN=16), PRIVATE :: RealFormat = '(ES16.7E3)'
+
+  SAVE :: AsciiOutput, SinglePrec, VtuUnit,  BufferSize, RealFormat, &
       FVals, DVals, IVals, CalcSum, Rsum, Isum, Ssum, RCount, Icount, Scount
 
 
@@ -2893,15 +2895,22 @@ CONTAINS
 
   ! Initialize the buffer for writing, choose mode etc.
   !-----------------------------------------------------------------
-  SUBROUTINE AscBinWriteInit( IsAscii, IsSingle, UnitNo, BufSize )
+  SUBROUTINE AscBinWriteInit( IsAscii, IsSingle, UnitNo, BufSize, Digits )
 
     LOGICAL :: IsAscii, IsSingle
     INTEGER :: UnitNo, BufSize
+    INTEGER, OPTIONAL :: Digits   !< Decimals of a real number in ascii, 7 by default
+    INTEGER :: d
 
     AsciiOutput =  IsAscii
     SinglePrec = IsSingle
     VtuUnit = UnitNo
     BufferSize = BufSize
+
+    ! 16 decimals (17 digits) keep every bit of a double precision number
+    d = 7
+    IF( PRESENT( Digits ) ) d = MAX( 1, MIN( 16, Digits ) )
+    WRITE( RealFormat,'(A,I0,A,I0,A)') '(ES',d+9,'.',d,'E3)'
 
     CALL Info('AscBinWriteInit','Initializing buffered ascii/binary writing',Level=8)
     IF( AsciiOutput ) THEN
@@ -3004,7 +3013,7 @@ CONTAINS
       ELSE IF( SinglePrec ) THEN
         WRITE( Str,'(ES12.3E3)') val
       ELSE
-        WRITE( Str,'(ES16.7E3)') val
+        WRITE( Str,RealFormat) val
       END IF
       WRITE( VtuUnit ) TRIM(Str)
       IF( CalcSum ) THEN

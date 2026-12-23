@@ -294,7 +294,7 @@ SUBROUTINE VtuOutputSolver( Model,Solver,dt,TransientSimulation )
   INTEGER, ALLOCATABLE :: GeometryBodyMap(:),GeometryBCMap(:)
 
 ! Parameters for buffered binary output
-  INTEGER :: BufferSize
+  INTEGER :: BufferSize, AsciiDigits
 
   LOGICAL :: TimeCollection, GroupCollection, ParallelBase
   INTEGER :: GroupId, EigenVectorMode
@@ -751,7 +751,9 @@ CONTAINS
 
     ! Initialize the auxiliary module for buffered writing
     !--------------------------------------------------------------
-    CALL AscBinWriteInit( AsciiOutput, SinglePrec, VtuUnit, BufferSize )
+    AsciiDigits = GetInteger( Params,'Ascii Output Digits',GotIt)
+    IF(.NOT. GotIt ) AsciiDigits = 7
+    CALL AscBinWriteInit( AsciiOutput, SinglePrec, VtuUnit, BufferSize, AsciiDigits )
 
     ! Linefeed character
     !-----------------------------------

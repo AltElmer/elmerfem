@@ -2064,6 +2064,8 @@ CONTAINS
                    END IF
 
                    k = 0
+                   ! Without a value to read the text ends with the type
+                   k2 = INDEX( str(1:slen)//' ',' ' ) - 1
                    DO i=1,N1
                      DO j=1,N2
                        DO WHILE( k <= slen )
@@ -2202,6 +2204,8 @@ CONTAINS
                  END IF
 
                  k = 0
+                 ! Without a value to read, as in "Active Solvers(0) =", the text ends with the type
+                 k2 = INDEX( str(1:slen)//' ',' ' ) - 1
                  DO i=1,N1
                    ! Find first empty space at "k"
                    k = k + 1

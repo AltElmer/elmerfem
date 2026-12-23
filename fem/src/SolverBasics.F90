@@ -3611,7 +3611,7 @@ END FUNCTION SearchNodeL
     INTEGER :: ipar(1)
     TYPE(ValueList_t), POINTER :: SolverParams
     CHARACTER(*), PARAMETER :: Caller = 'ComputeChange'
-    LOGICAL :: Parallel, SingleMesh, x0Allocated, LimitRelax
+    LOGICAL :: Parallel, SingleMesh, x0Allocated, LimitRelax, DoAbort
     LOGICAL, ALLOCATABLE :: LimitMask(:)
 
     SolverParams => Solver % Values
@@ -4099,7 +4099,10 @@ END FUNCTION SearchNodeL
         IF( Change <= Tolerance ) THEN
           Solver % Variable % NonlinConverged = 1
         ELSE IF( IterNo >= MaxIter ) THEN
-          IF( ListGetLogical( SolverParams,'Nonlinear System Abort Not Converged',Stat ) ) THEN
+          DoAbort = ListGetLogical( SolverParams,'Nonlinear System Abort Not Converged',Stat )
+          IF( .NOT. Stat .AND. MaxIter > 1 ) DoAbort = ListGetLogical( &
+              CurrentModel % Simulation,'Global Abort Not Converged',Stat )
+          IF( DoAbort ) THEN
             CALL Fatal(Caller,'Nonlinear iteration did not converge to tolerance')
           ELSE
             CALL Info(Caller,'Nonlinear iteration did not converge to tolerance',Level=6)

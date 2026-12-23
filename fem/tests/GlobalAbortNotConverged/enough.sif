@@ -1,0 +1,49 @@
+! Enough iterations: the switch must not stop this one
+Check Keywords Warn
+
+Header
+  Mesh DB "." "cell"
+End
+
+Simulation
+  Max Output Level = 5
+  Coordinate System = Cartesian 2D
+  Simulation Type = Steady
+  Steady State Max Iterations = 2
+  Global Abort Not Converged = Logical True
+End
+
+Body 1
+  Equation = 1
+  Material = 1
+End
+
+Equation 1
+  Active Solvers(1) = 1
+End
+
+Material 1
+  Electric Conductivity = Variable Potential
+    Real MATC "1+5*tx"
+End
+
+Solver 1
+  Equation = "Potential"
+  Procedure = "StatCurrentSolve" "StatCurrentSolver"
+  Variable = "Potential"
+  Nonlinear System Max Iterations = 60
+  Nonlinear System Convergence Tolerance = 1.0e-10
+  Steady State Convergence Tolerance = 1.0e-10
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPack
+End
+
+Boundary Condition 1
+  Target Boundaries(1) = 4
+  Potential = Real 1
+End
+
+Boundary Condition 2
+  Target Boundaries(1) = 2
+  Potential = Real 0
+End

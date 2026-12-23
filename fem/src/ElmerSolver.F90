@@ -1629,6 +1629,7 @@
 
        ! It makes sense to inherit global ascii/binary flags if not given
        CALL ListCompareAndCopy(CurrentModel % Simulation, Params, 'ascii output', nooverwrite = .TRUE. )
+       CALL ListCompareAndCopy(CurrentModel % Simulation, Params, 'ascii output digits', nooverwrite = .TRUE. )
        CALL ListCompareAndCopy(CurrentModel % Simulation, Params, 'binary output', nooverwrite = .TRUE. )
 
        CALL Info('AddVtuOutputSolverHack','Finished appending VTU output solver',Level=12)
