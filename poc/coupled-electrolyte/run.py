@@ -15,7 +15,8 @@ The iteration between separate solves uses the same discrete equations: first th
 potential with the species fixed, then the species with the potential and the
 electrode current fixed, as two Elmer solvers would do it. The salt content is not
 fixed by the steady equations, so five very long implicit time steps lead to the
-steady state: they keep it exactly.
+steady state: they keep it exactly. A separate solve fails when it has not converged
+after 10000 iterations. An earlier limit of 400 was too low and called slow runs failures.
 Coefficients are generic, near those of a 0.1 molar salt in water.
 """
 from __future__ import annotations
@@ -157,7 +158,7 @@ def solve(U, n=80, lin=DIRECT, extra="", cap=None, z=2, counter=COUNTER, phi0=No
             "log": log}
 
 
-def segregated(U, relax=1.0, maxit=400) -> dict:
+def segregated(U, relax=1.0, maxit=10000) -> dict:
     return solve(U, extra="  Segregated Iteration = Logical True\n  Segregated Relaxation Factor = Real %g\n" % relax,
                  name="seg", check=False, maxit=maxit)
 
@@ -178,12 +179,14 @@ def main() -> int:
     c1 = float(max(abs(n["j"] / x - 1) if n["ok"] else np.inf for n, x in zip(cu, ex)))
     print("closed form %.1e, order %.2f, anode + cathode %.1e, control %.2f" % (e1, od, balance, c1), flush=True)
     seg = [segregated(u) for u in U]
-    e2 = [abs(s["j"] / n["j"] - 1) for s, n in zip(seg, num) if s["ok"]]
     print("Newton iterations   ", [n["it"] for n in num])
     print("separate iterations ", [s["it"] if s["ok"] else "fails" for s in seg], flush=True)
-    rel = {w: [segregated(u, w, 3000) for u in U[3::2]] for w in (0.5, 0.05)}
+    some = [2, 3, 5, 7, 8]
+    rel = {w: [segregated(U[i], w) for i in some] for w in (0.5, 0.05, 0.01)}
+    e2 = [abs(s["j"] / n["j"] - 1) for s, n in zip(seg, num) if s["ok"]]
+    e2 += [abs(s["j"] / num[i]["j"] - 1) for q in rel.values() for s, i in zip(q, some) if s["ok"]]
     for w, q in rel.items():
-        print("relaxed %.2f, at %s" % (w, frac[3::2]), [s["it"] if s["ok"] else "fails" for s in q], flush=True)
+        print("relaxed %.2f, at %s" % (w, frac[some]), [s["it"] if s["ok"] else "fails" for s in q], flush=True)
     cap = 0.5 * JLIM * L / 40
     lim = solve(U[6], cap=cap)
     e4 = abs(lim["j"] * L / 40 / cap - 1)
@@ -206,7 +209,7 @@ def main() -> int:
     (HERE / "results.json").write_text(json.dumps({
         "fraction": frac.tolist(), "voltage": U.tolist(), "exact": ex.tolist(), "current": [n["j"] for n in num],
         "newton": [n["it"] for n in num], "separate": [s["it"] if s["ok"] else None for s in seg], "relaxed": {
-            str(w): dict(zip(map(str, frac[3::2]), [s["it"] if s["ok"] else None for s in q])) for w, q in rel.items()},
+            str(w): dict(zip(map(str, frac[some]), [s["it"] if s["ok"] else None for s in q])) for w, q in rel.items()},
         "closed_form_error": e1,
         "mesh_error": eh.tolist(), "order": od, "separate_error": max(e2) if e2 else None, "cap_error": [e4, e4u],
         "block_error": e5, "control": c1, "gates": {k: bool(v) for k, v in gates.items()}}, indent=1))
@@ -218,11 +221,11 @@ def main() -> int:
     a[0].set(xlabel="voltage [V]", ylabel="current / limiting current", title="Current against voltage")
     a[1].plot(frac, [n["it"] for n in num], "o-", color="#00798c", label="one Newton iteration")
     a[1].plot(frac, [s["it"] if s["ok"] else np.nan for s in seg], "s-", color="#edae49", label="separate solves")
-    for (w, q), m in zip(rel.items(), "^v"):
-        a[1].plot(frac[3::2], [s["it"] if s["ok"] else np.nan for s in q], m, color="#777777",
+    for (w, q), m in zip(rel.items(), "^vD"):
+        a[1].plot(frac[some], [s["it"] if s["ok"] else np.nan for s in q], m, color="#777777",
                   label="separate, relaxed by %g" % w)
     bad = [f_ for f_, s in zip(frac, seg) if not s["ok"]]
-    a[1].plot(bad, [3000] * len(bad), "x", color="#d1495b", label="separate, not relaxed: fails")
+    a[1].plot(bad, [10000] * len(bad), "x", color="#d1495b", label="separate, not relaxed: fails")
     a[1].set(xlabel="current / limiting current", ylabel="iterations", yscale="log", ylim=(3, 3e6), title="Iterations")
     a[2].loglog(L / nh * 1e6, eh, "o-", color="#00798c", label="order %.2f" % od)
     a[2].set(xlabel="mean element size [um]", ylabel="relative error of the current", title="Mesh convergence")

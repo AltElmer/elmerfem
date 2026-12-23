@@ -13,20 +13,23 @@ Set `ELMERSOLVER` to the solver, or have it on the path. Python needs numpy, sci
 |---|---|---|
 | 1 Binary salt between two electrodes of the same metal: current within 0.1 % of the closed form, 9 voltages up to 98 % of the limiting current | 0.004 % | pass |
 | 1 Second order in the mesh size (at least 1.9) | 1.99 | pass |
-| 2 Agrees with separate solves where these converge, 1e-8 | below 1e-8 | pass |
+| 2 Agrees with separate solves where these converge, 1e-8 | 1.7e-9 | pass |
 | 3 Converges where separate solves fail | 4 to 8 Newton iterations at all voltages | pass |
 | 4 Current limit met within 1e-8, voltage within 0.1 % | 4.6e-11 and 3e-6 | pass |
 | 5 Block-preconditioned Krylov solve equals the direct solve, 1e-7 | 3.6e-10 | pass |
 | Control: no migration | off by 37 % | fails, as it must |
 
-Iterations against the fraction of the limiting current:
+Iterations in the first time step against the fraction of the limiting current. "No" means not converged after 10000 iterations:
 
-| | 5 % | 20 % | 40 % | 60 % | 85 % | 96 % |
-|---|---|---|---|---|---|---|
-| One Newton iteration | 4 | 4 | 5 | 5 | 6 | 8 |
-| Separate solves | 51 | 86 | fails | fails | fails | fails |
-| Separate, species relaxed by 0.5 | | | | 83 | fails | fails |
-| Separate, species relaxed by 0.05 | | | | 909 | 1089 | fails |
+| | 5 % | 20 % | 40 % | 60 % | 85 % | 96 % | 98 % |
+|---|---|---|---|---|---|---|---|
+| One Newton iteration | 4 | 4 | 5 | 5 | 6 | 8 | 8 |
+| Separate solves, not relaxed | 51 | 86 | 449 | no | no | no | no |
+| Separate, species relaxed by 0.5 | | | 72 | 83 | no | no | no |
+| Separate, species relaxed by 0.05 | | | 886 | 909 | 1089 | no | no |
+| Separate, species relaxed by 0.01 | | | 4304 | 4398 | 5179 | 6424 | no |
+
+So separate solves can come close to the limiting current, but they need a smaller relaxation factor and more iterations the closer they get. The first version of this table used a limit of 400 iterations without relaxation and wrongly called 40 % a failure.
 
 ![Results](figure.png)
 
