@@ -3600,13 +3600,12 @@ CONTAINS
       END DO
 
       IF( TestConvergence .AND. CoupledMaxIter > 1 ) THEN
-        CoupledAbort = ListGetLogical( Model % Simulation,  &
-            'Coupled System Abort Not Converged', Found )
-        IF( .NOT. Found ) CoupledAbort = ListGetLogical( Model % Simulation,  &
-            'Global Abort Not Converged', Found )
-        ! A steady state that is not reached is reported only when it is an error
-        IF ( ( TransientSimulation .OR. CoupledAbort ) .AND. .NOT. ALL(DoneThis) ) THEN
+        IF ( TransientSimulation .AND. .NOT. ALL(DoneThis) ) THEN
           CALL Info( 'SolveEquations','Coupled system iteration: '//I2S(MIN(i,CoupledMaxIter)),Level=4)
+          CoupledAbort = ListGetLogical( Model % Simulation,  &
+              'Coupled System Abort Not Converged', Found )
+          IF( .NOT. Found ) CoupledAbort = ListGetLogical( Model % Simulation,  &
+              'Global Abort Not Converged', Found )
           CALL NumericalError('SolveEquations','Coupled system did not converge',CoupledAbort)
         END IF
       END IF

@@ -3898,6 +3898,13 @@
      END DO ! timestep intervals, i.e. the simulation
 !------------------------------------------------------------------------------
 
+     ! The steady state iteration ended with its last step. This is an error only on request.
+     IF( .NOT. ( Transient .OR. Scanning .OR. SteadyStateReached ) .AND. Timestep > 2 ) THEN
+       ExecThis = ListGetLogical( CurrentModel % Simulation,'Coupled System Abort Not Converged',GotIt )
+       IF( .NOT. GotIt ) ExecThis = ListGetLogical( CurrentModel % Simulation,'Global Abort Not Converged',GotIt )
+       IF( ExecThis ) CALL Fatal('ExecSimulation','Steady state iteration did not converge to tolerance')
+     END IF
+
      BLOCK
        TYPE(Solver_t), POINTER :: iSolver
 
