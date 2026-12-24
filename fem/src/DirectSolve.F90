@@ -477,7 +477,16 @@ CONTAINS
     END SUBROUTINE umf4_l_fsym
   END INTERFACE
 
-  INTEGER :: i, n, status, sys
+  INTERFACE
+    FUNCTION elmer_set_blas_threads(n) RESULT(previous) &
+        BIND(C,name='elmer_set_blas_threads')
+      USE, INTRINSIC :: ISO_C_BINDING
+      INTEGER(C_INT), VALUE :: n
+      INTEGER(C_INT) :: previous
+    END FUNCTION elmer_set_blas_threads
+  END INTERFACE
+
+  INTEGER :: i, n, status, sys, BlasThreads
   REAL(KIND=dp) :: iInfo(90), Control(20)
   INTEGER(KIND=AddrInt) :: symbolic, zero=0
   INTEGER(KIND=UMFPACK_LONG_FORTRAN_TYPE) :: ln, lsys
@@ -537,11 +546,15 @@ CONTAINS
       ERROR STOP EXIT_ERROR
     END IF
 
+    ! The factorization spends its time in the BLAS, which should use the
+    ! threads of this task and not all processors of the computer.
+    BlasThreads = elmer_set_blas_threads( ParEnv % NumberOfThreads )
     IF ( BigMode ) THEN
       CALL umf4_l_num(LRows, LCols, Values, Symbolic, A % UMFPack_Numeric, Control, iInfo )
     ELSE
       CALL umf4num( Rows, Cols, Values, Symbolic, A % UMFPack_Numeric, Control, iInfo )
     END IF
+    BlasThreads = elmer_set_blas_threads( BlasThreads )
 
     IF (iinfo(1)<0) THEN
       PRINT*, 'Error occurred in umf4num: ', iinfo(1)

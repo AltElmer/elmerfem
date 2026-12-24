@@ -643,14 +643,14 @@
 
 #else
 
-/* naming convention (use underscore, or not) */
-#define BLAS_GEMM_ROUTINE FC_FUNC(dgemm,DGEMM)
-#define BLAS_TRSM_ROUTINE FC_FUNC(dtrsm,DTRSM)
-#define BLAS_TRSV_ROUTINE FC_FUNC(dtrsv,DTRSV)
-#define BLAS_GEMV_ROUTINE FC_FUNC(dgemv,DGEMV)
-#define BLAS_GER_ROUTINE  FC_FUNC(dger,DGER)
-#define BLAS_SCAL_ROUTINE FC_FUNC(dscal,DSCAL)
-#define BLAS_COPY_ROUTINE FC_FUNC(dcopy,DCOPY)
+/* Fortran routines with C names, which call the BLAS */
+#include "umf_blas.h"
+#define BLAS_GEMM_ROUTINE umf_dgemm
+#define BLAS_TRSM_ROUTINE umf_dtrsm
+#define BLAS_TRSV_ROUTINE umf_dtrsv
+#define BLAS_GEMV_ROUTINE umf_dgemv
+#define BLAS_GER_ROUTINE  umf_dger
+#define BLAS_SCAL_ROUTINE umf_dscal
 
 #endif	/* COMPLEX */
 
@@ -709,6 +709,9 @@
 #else
 #ifdef BLAS_BY_VALUE
 #define BLAS_INT_SCALAR(n) n
+#elif defined (LONG_INTEGER) && defined (USE_FORTRAN_BLAS)
+/* the routines in umf_blas.F90 take int, see umf_blas.h */
+#define BLAS_INT_SCALAR(n) ((const int [1]) { (int) (n) })
 #else
 #define BLAS_INT_SCALAR(n) &(n)
 #endif

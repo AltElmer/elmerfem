@@ -88,7 +88,14 @@ function(add_object_library target_name)
   cmake_parse_arguments(OBJ "" "" "SOURCES;FLAGS" ${ARGN})
   add_library(${target_name} OBJECT ${OBJ_SOURCES})
   target_include_directories(${target_name} PRIVATE ${UMFPACK_INCLUDE_DIRS})
-  target_compile_definitions(${target_name} PRIVATE NBLAS ${OBJ_FLAGS})
+  target_compile_definitions(${target_name} PRIVATE ${OBJ_FLAGS})
+  # The real versions call the BLAS through umf_blas.F90. The complex versions,
+  # which Elmer does not use, have no such interface and keep their C loops.
+  if("ZINT" IN_LIST OBJ_FLAGS OR "ZLONG" IN_LIST OBJ_FLAGS)
+    target_compile_definitions(${target_name} PRIVATE NBLAS)
+  elseif("DLONG" IN_LIST OBJ_FLAGS)
+    target_compile_definitions(${target_name} PRIVATE LONGBLAS)
+  endif()
 endfunction()
 
 # add object libraries with the required preprocessor flags
@@ -137,7 +144,7 @@ add_object_library(wsolve_zl SOURCES umfpack_solve.c FLAGS ZLONG WSOLVE)
 
 
 add_library(umfpack STATIC
-  umfpack_timer.c umfpack_tictoc.c
+  umfpack_timer.c umfpack_tictoc.c umf_blas.F90
   $<TARGET_OBJECTS:umfpack_i> $<TARGET_OBJECTS:umfpack_l>
   $<TARGET_OBJECTS:umfpack_di> $<TARGET_OBJECTS:umfpack_dl>
   $<TARGET_OBJECTS:umfpack_zi> $<TARGET_OBJECTS:umfpack_zl>
