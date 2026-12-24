@@ -4232,6 +4232,109 @@ SUBROUTINE CRS_RowSumInfo( A, Values )
 
 
 !------------------------------------------------------------------------------
+!> The pattern of the matrix with the fill-in of one more order, for ILU(1), and called
+!> repeatedly for higher orders: row i gets the columns of the upper part of each row k<i
+!> that it is coupled to. The result goes to ILURows, ILUCols and ILUDiag. The rows are
+!> independent of each other.
+!------------------------------------------------------------------------------
+  SUBROUTINE CRS_ILUFillPattern( A, n )
+!------------------------------------------------------------------------------
+    TYPE(Matrix_t) :: A          !< Rows, Cols and Diag of this matrix are used
+    INTEGER, INTENT(IN) :: n     !< number of rows
+!------------------------------------------------------------------------------
+    INTEGER :: i,k,istat,pass
+    INTEGER(KIND=8) :: nnz
+    INTEGER, ALLOCATABLE :: Mark(:), List(:)
+    INTEGER, POINTER :: Rows(:), Cols(:), Diag(:), ILURows(:), ILUCols(:), ILUDiag(:)
+!------------------------------------------------------------------------------
+    Rows => A % Rows
+    Cols => A % Cols
+    Diag => A % Diag
+
+    ALLOCATE( A % ILURows(n+1), A % ILUDiag(n), STAT=istat )
+    IF ( istat /= 0 ) CALL Fatal( 'CRS_ILUFillPattern', 'Memory allocation error.' )
+    ILURows => A % ILURows
+    ILUDiag => A % ILUDiag
+
+    ! Count the columns of each row first, then store them:
+    DO pass=1,2
+      !$OMP PARALLEL PRIVATE(k,Mark,List) IF(n>10000)
+      ALLOCATE( Mark(n), List(n) )
+      Mark = 0
+      !$OMP DO SCHEDULE(GUIDED)
+      DO i=1,n
+        CALL RowColumns( i, Mark, List, k )
+        IF ( pass == 1 ) THEN
+          ILURows(i+1) = k
+        ELSE
+          CALL Sort( k, List )
+          ILUCols(ILURows(i):ILURows(i+1)-1) = List(1:k)
+          DO k=ILURows(i),ILURows(i+1)-1
+            IF ( ILUCols(k) == i ) ILUDiag(i) = k
+          END DO
+        END IF
+      END DO
+      !$OMP END DO
+      DEALLOCATE( Mark, List )
+      !$OMP END PARALLEL
+
+      IF ( pass == 1 ) THEN
+        nnz = 0
+        DO i=1,n
+          nnz = nnz + ILURows(i+1)
+        END DO
+        IF ( nnz >= HUGE(i) ) THEN
+          CALL Error('CRS_ILUFillPattern','Number of nonzeros larger than HUGE(Integer)')
+          CALL Fatal('CRS_ILUFillPattern','Try some cheaper preconditioner!')
+        END IF
+        ILURows(1) = 1
+        DO i=1,n
+          ILURows(i+1) = ILURows(i+1) + ILURows(i)
+        END DO
+        ALLOCATE( A % ILUCols(nnz), STAT=istat )
+        IF ( istat /= 0 ) CALL Fatal( 'CRS_ILUFillPattern', 'Memory allocation error.' )
+        ILUCols => A % ILUCols
+      END IF
+    END DO
+    CALL Info('CRS_ILUFillPattern','Number of nonzeros: '//I2S(INT(nnz)),Level=12)
+
+  CONTAINS
+
+!------------------------------------------------------------------------------
+!> The m columns of row i in any order. Mark(j) is the latest row that has column j.
+!------------------------------------------------------------------------------
+    SUBROUTINE RowColumns( i, Mark, List, m )
+!------------------------------------------------------------------------------
+      INTEGER, INTENT(IN) :: i
+      INTEGER, INTENT(INOUT) :: Mark(:), List(:)
+      INTEGER, INTENT(OUT) :: m
+!------------------------------------------------------------------------------
+      INTEGER :: j,k,l
+!------------------------------------------------------------------------------
+      m = 0
+      DO k=Rows(i),Rows(i+1)-1
+        m = m + 1
+        List(m) = Cols(k)
+        Mark(Cols(k)) = i
+      END DO
+      DO k=Rows(i),Rows(i+1)-1
+        IF ( Cols(k) >= i ) CYCLE
+        DO l=Diag(Cols(k))+1,Rows(Cols(k)+1)-1
+          j = Cols(l)
+          IF ( Mark(j) == i ) CYCLE
+          Mark(j) = i
+          m = m + 1
+          List(m) = j
+        END DO
+      END DO
+!------------------------------------------------------------------------------
+    END SUBROUTINE RowColumns
+!------------------------------------------------------------------------------
+  END SUBROUTINE CRS_ILUFillPattern
+!------------------------------------------------------------------------------
+
+
+!------------------------------------------------------------------------------
 !>    Builds an incomplete (ILU(n)) factorization for a iterative solver
 !>    preconditioner. Real matrix version.
 !------------------------------------------------------------------------------
@@ -4371,13 +4474,13 @@ SUBROUTINE CRS_RowSumInfo( A, Values )
             A1 % Rows => PRows
             A1 % Cols => PCols
             A1 % Diag => PDiag
-            CALL InitializeILU1( A1,n )
+            CALL CRS_ILUFillPattern( A1,n )
             A % ILURows => A1 % ILURows
             A % ILUCols => A1 % ILUCols
             A % ILUDiag => A1 % ILUDiag
             DEALLOCATE( PRows, PCols, PDiag, A1 )
           ELSE
-            CALL InitializeILU1( A,n )
+            CALL CRS_ILUFillPattern( A,n )
           END IF
 
           IF ( ILUn > 1 ) THEN
@@ -4390,7 +4493,7 @@ SUBROUTINE CRS_RowSumInfo( A, Values )
                 A1 % Rows => A % ILURows
                 A1 % Diag => A % ILUDiag
 
-                CALL InitializeILU1( A1,n )
+                CALL CRS_ILUFillPattern( A1,n )
 
                 A % ILUCols => A1 % ILUCols
                 A % ILURows => A1 % ILURows
@@ -4779,115 +4882,6 @@ SUBROUTINE CRS_RowSumInfo( A, Values )
 !------------------------------------------------------------------------------
 
 !------------------------------------------------------------------------------
-    SUBROUTINE InitializeILU1( A, n )
-!------------------------------------------------------------------------------
-      TYPE(Matrix_t) :: A
-      INTEGER :: n
-      INTEGER :: i,j,k,l,istat,RowMin,RowMax,Nonzeros
-      INTEGER :: C(n)
-      INTEGER, POINTER :: Cols(:),Rows(:),Diag(:), &
-           ILUCols(:),ILURows(:),ILUDiag(:)
-!------------------------------------------------------------------------------
-
-      Diag => A % Diag
-      Rows => A % Rows
-      Cols => A % Cols
-
-      ALLOCATE( A % ILURows(N+1),A % ILUDiag(N),STAT=istat )
-      IF ( istat /= 0 ) THEN
-         CALL Fatal( 'CRS_IncompleteLU', 'Memory allocation error.' )
-      END IF
-
-      ILURows => A % ILURows
-      ILUDiag => A % ILUDiag
-!
-!     Count fills, row by row:
-!     ------------------------
-      NonZeros = Rows(N+1) - 1
-
-      C = 0
-      DO i=1,n
-         DO k=Rows(i), Rows(i+1)-1
-            C(Cols(k)) = 1
-         END DO
-
-         DO k = Cols(Rows(i)), i-1
-            IF ( C(k) /= 0 ) THEN
-               DO l=Diag(k)+1, Rows(k+1)-1
-                  j = Cols(l)
-                  IF ( C(j) == 0 ) THEN
-                    Nonzeros = Nonzeros + 1
-
-                    IF( Nonzeros == HUGE( NonZeros ) ) THEN
-                      CALL Error('CRS_IncompleteLU','Number of nonzeros larger than HUGE(Integer)')
-                      CALL Fatal('CRS_IncompleteLU','Try some cheaper preconditioner!')
-                    END IF
-
-                  END IF
-               END DO
-            END IF
-         END DO
-
-         DO k = Rows(i), Rows(i+1)-1
-            C(Cols(k)) = 0
-         END DO
-      END DO
-
-      CALL Info('CRS_IncompleteLU','Number of nonzeros: '//I2S(NonZeros),Level=12)
-
-!------------------------------------------------------------------------------
-
-      ALLOCATE( A % ILUCols(Nonzeros),STAT=istat )
-      IF ( istat /= 0 ) THEN
-         CALL Fatal( 'CRS_IncompleteLU', 'Memory allocation error.' )
-      END IF
-      ILUCols => A % ILUCols
-
-!------------------------------------------------------------------------------
-
-!
-!     Update row nonzero structures:
-!     ------------------------------
-      C = 0
-      ILURows(1) = 1
-      DO i=1,n
-         DO k=Rows(i), Rows(i+1)-1
-            C(Cols(k)) = 1
-         END DO
-
-         RowMin = Cols(Rows(i))
-         RowMax = Cols(Rows(i+1)-1)
-
-         DO k=RowMin, i-1
-            IF ( C(k) == 1 ) THEN
-               DO l=Diag(k)+1,Rows(k+1)-1
-                  j = Cols(l)
-                  IF ( C(j) == 0 ) THEN
-                     C(j) = 2
-                     RowMax = MAX( RowMax, j )
-                  END IF
-               END DO
-            END IF
-         END DO
-
-         j = ILURows(i) - 1
-         DO k = RowMin, RowMax
-            IF ( C(k) > 0 ) THEN
-               j = j + 1
-               C(k) = 0
-               ILUCols(j) = k
-               IF ( k == i ) ILUDiag(i) = j
-            END IF
-         END DO
-         ILURows(i+1) = j + 1
-      END DO
-
-      CALL Info('CRS_IncompleteLU','Updated nonzero elements',Level=20)
-
-!------------------------------------------------------------------------------
-    END SUBROUTINE InitializeILU1
-!------------------------------------------------------------------------------
-!------------------------------------------------------------------------------
   END FUNCTION CRS_IncompleteLU
 !------------------------------------------------------------------------------
 
@@ -5009,7 +5003,7 @@ SUBROUTINE CRS_RowSumInfo( A, Values )
           A % ILURows => A1 % Rows
           A % ILUDiag => A1 % Diag
        ELSE
-          CALL InitializeComplexILU1( A1, n/2 )
+          CALL CRS_ILUFillPattern( A1, n/2 )
 
           A % ILUCols => A1 % ILUCols
           A % ILURows => A1 % ILURows
@@ -5029,7 +5023,7 @@ SUBROUTINE CRS_RowSumInfo( A, Values )
              A1 % Rows => A % ILURows
              A1 % Diag => A % ILUDiag
 
-             CALL InitializeComplexILU1( A1, n/2 )
+             CALL CRS_ILUFillPattern( A1, n/2 )
 
              A % ILUCols => A1 % ILUCols
              A % ILURows => A1 % ILURows
@@ -5383,104 +5377,6 @@ SUBROUTINE CRS_RowSumInfo( A, Values )
     END SUBROUTINE ComplexSplitILUFactorize
 !------------------------------------------------------------------------------
 
-!------------------------------------------------------------------------------
-    SUBROUTINE InitializeComplexILU1( A, n )
-!------------------------------------------------------------------------------
-      TYPE(Matrix_t) :: A
-      INTEGER :: n
-
-      INTEGER :: i,j,k,l,istat,RowMin,RowMax,Nonzeros
-
-      INTEGER :: C(n)
-      INTEGER, POINTER :: Cols(:),Rows(:),Diag(:), &
-           ILUCols(:),ILURows(:),ILUDiag(:)
-!------------------------------------------------------------------------------
-
-      Diag => A % Diag
-      Rows => A % Rows
-      Cols => A % Cols
-
-      ALLOCATE( A % ILURows(N+1),A % ILUDiag(N),STAT=istat )
-      IF ( istat /= 0 ) THEN
-         CALL Fatal( 'CRS_ComplexIncompleteLU', 'Memory allocation error.' )
-      END IF
-
-      ILURows => A % ILURows
-      ILUDiag => A % ILUDiag
-
-!
-!     Count fills, row by row:
-!     ------------------------
-      NonZeros = Rows(N+1) - 1
-      C = 0
-      DO i=1,n
-         DO k=Rows(i), Rows(i+1)-1
-            C(Cols(k)) = 1
-         END DO
-
-         DO k = Cols(Rows(i)), i-1
-            IF ( C(k) /= 0 ) THEN
-               DO l=Diag(k)+1, Rows(k+1)-1
-                  j = Cols(l)
-                  IF ( C(j) == 0 ) Nonzeros = Nonzeros + 1
-               END DO
-            END IF
-         END DO
-
-         DO k = Rows(i), Rows(i+1)-1
-            C(Cols(k)) = 0
-         END DO
-      END DO
-
-!------------------------------------------------------------------------------
-
-      ALLOCATE( A % ILUCols(Nonzeros),STAT=istat )
-      IF ( istat /= 0 ) THEN
-         CALL Fatal( 'CRS_ComplexIncompleteLU', 'Memory allocation error.' )
-      END IF
-      ILUCols => A % ILUCols
-
-!------------------------------------------------------------------------------
-
-!
-!     Update row nonzero structures:
-!     ------------------------------
-      C = 0
-      ILURows(1) = 1
-      DO i=1,n
-         DO k=Rows(i), Rows(i+1)-1
-            C(Cols(k)) = 1
-         END DO
-
-         RowMin = Cols(Rows(i))
-         RowMax = Cols(Rows(i+1)-1)
-
-         DO k=RowMin, i-1
-            IF ( C(k) == 1 ) THEN
-               DO l=Diag(k)+1,Rows(k+1)-1
-                  j = Cols(l)
-                  IF ( C(j) == 0 ) THEN
-                     C(j) = 2
-                     RowMax = MAX( RowMax, j )
-                  END IF
-               END DO
-            END IF
-         END DO
-
-         j = ILURows(i) - 1
-         DO k = RowMin, RowMax
-            IF ( C(k) > 0 ) THEN
-               j = j + 1
-               C(k) = 0
-               ILUCols(j) = k
-               IF ( k == i ) ILUDiag(i) = j
-            END IF
-         END DO
-         ILURows(i+1) = j + 1
-      END DO
-!------------------------------------------------------------------------------
-    END SUBROUTINE InitializeComplexILU1
-!------------------------------------------------------------------------------
 !------------------------------------------------------------------------------
   END FUNCTION CRS_ComplexIncompleteLU
 !------------------------------------------------------------------------------
