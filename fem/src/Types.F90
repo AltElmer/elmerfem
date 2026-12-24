@@ -281,6 +281,17 @@ MODULE Types
   END TYPE Cudss_t
 #endif
 
+  ! Level schedule of a triangular solve, see CRS_ILULevels. A group is a range of consecutive
+  ! rows that one thread solves in one go. The groups of a level depend only on earlier levels,
+  ! so they can be solved in parallel. Level k is shared between the threads by the entries of
+  ! the factor: part t has the groups Part(t,k):Part(t+1,k)-1.
+  TYPE ILULevels_t
+    INTEGER :: NumParts = 1
+    INTEGER, ALLOCATABLE :: Part(:,:)
+    INTEGER, ALLOCATABLE :: Row(:)  !< the row of the group that is solved first
+    INTEGER, ALLOCATABLE :: Pos(:)  !< the position of that row, counted in the order of the solve
+  END TYPE ILULevels_t
+
   ! Real ILU factors split into separate L and U arrays ('Linear System ILU Split Factors', on by default),
   ! so that both triangular solves read their factor contiguously and forward in memory.
   ! Row i of L is LPtr(i):LPtr(i+1)-1 (strictly lower part). U is stored with the rows in
@@ -293,6 +304,14 @@ MODULE Types
     REAL(KIND=4), ALLOCATABLE :: LVals4(:), UVals4(:)
     COMPLEX(KIND=dp), ALLOCATABLE :: CLVals(:), CUVals(:)
     COMPLEX(KIND=4), ALLOCATABLE :: CLVals4(:), CUVals4(:)
+    ! Allocated only when the triangular solves are threaded with a level schedule. The rows are
+    ! then stored in the order of the schedule, both for L and U: the row at position p of L is
+    ! LPtr(p):LPtr(p+1)-1, and of U likewise UPtr(p):UPtr(p+1)-1, the diagonal first.
+    TYPE(ILULevels_t), ALLOCATABLE :: LLevels, ULevels
+    ! Wall clock time of the latest solve with one thread, number of coming solves to do with one
+    ! thread, and the number to choose next time, see CRS_ILUSolveThreads.
+    REAL(KIND=dp) :: SerialTime = -1.0_dp
+    INTEGER :: SerialSolves = 1, SerialStep = 16
   END TYPE ILUSplit_t
 
   TYPE Matrix_t

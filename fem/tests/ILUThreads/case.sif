@@ -1,0 +1,29 @@
+! The incomplete LU preconditioner has to give the same result, to the last bit, whichever
+! way the factors are stored and with any number of threads. The solver module makes its
+! own matrices; the mesh is a dummy. The norm is one if they all agree.
+
+Check Keywords "Warn"
+
+Header :: Mesh DB "." "square"
+
+Simulation
+  Max Output Level = 5
+  Coordinate System = Cartesian
+  Simulation Type = Steady
+  Steady State Max Iterations = 1
+End
+
+Body 1
+  Equation = 1
+End
+
+Equation 1 :: Active Solvers(1) = 1
+
+Solver 1
+  Equation = "ILUThreads"
+  Procedure = "ILUThreads" "ILUThreads"
+  Variable = -nooutput "Dummy"
+End
+
+Solver 1 :: Reference Norm = Real 1.0
+Solver 1 :: Reference Norm Tolerance = Real 1.0e-12
