@@ -32,7 +32,7 @@
 #define _GNU_SOURCE   /* RTLD_DEFAULT */
 #endif
 
-#include <stdlib.h>
+#include <stddef.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -73,9 +73,8 @@ static generic_fn find_function(const char *name)
 }
 
 /* Let OpenBLAS use n threads. Returns the previous number, to be given back
- * later, or 0 if nothing was changed: another BLAS, an OpenBLAS without
- * threads or with OpenMP (which follows omp_set_num_threads), or a number
- * that the user has chosen with the variables of OpenBLAS. */
+ * later, or 0 if nothing was changed: another BLAS, or an OpenBLAS without
+ * threads or with OpenMP, which uses one thread in a parallel region. */
 int elmer_set_blas_threads(int n)
 {
   static int known = 0;
@@ -85,11 +84,9 @@ int elmer_set_blas_threads(int n)
 
   if (!known) {
     get_fn parallel = (get_fn) find_function("openblas_get_parallel");
-    const char *user = getenv("OPENBLAS_NUM_THREADS");
-    if (!user || !*user) user = getenv("GOTO_NUM_THREADS");
 
     /* openblas_get_parallel: 0 = serial, 1 = own threads, 2 = OpenMP */
-    if (parallel && parallel() == 1 && !(user && *user)) {
+    if (parallel && parallel() == 1) {
       get_threads = (get_fn) find_function("openblas_get_num_threads");
       set_threads = (set_fn) find_function("openblas_set_num_threads");
     }

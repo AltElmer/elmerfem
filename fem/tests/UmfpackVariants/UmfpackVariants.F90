@@ -1,11 +1,13 @@
 !------------------------------------------------------------------------------
 !> Solve a system with a known solution with both versions of UMFPACK: with a new
 !> factorization, with the stored one, and once more after the factors were freed.
+!> The first factorization uses one OpenMP thread and the last one three.
 !------------------------------------------------------------------------------
 SUBROUTINE UmfpackVariants( Model,Solver,dt,TransientSimulation )
 !------------------------------------------------------------------------------
   USE DefUtils
   USE DirectSolve
+!$ USE omp_lib, ONLY: omp_get_max_threads, omp_set_num_threads
 
   IMPLICIT NONE
 !------------------------------------------------------------------------------
@@ -21,7 +23,7 @@ SUBROUTINE UmfpackVariants( Model,Solver,dt,TransientSimulation )
   REAL(KIND=dp), PARAMETER :: Tol = 1.0e-12_dp
   TYPE(Matrix_t), POINTER :: A
   REAL(KIND=dp), ALLOCATABLE :: x(:), b(:), xref(:)
-  INTEGER :: i, method, step
+  INTEGER :: i, method, step, oldthr
   REAL(KIND=dp) :: err
   CHARACTER(LEN=11), PARAMETER :: Methods(2) = [ 'umfpack    ', 'big umfpack' ]
 !------------------------------------------------------------------------------
@@ -31,6 +33,7 @@ SUBROUTINE UmfpackVariants( Model,Solver,dt,TransientSimulation )
   CALL CRS_MatrixVectorMultiply( A, xref, b )
 
   CALL ListAddLogical( Solver % Values, 'Linear System Free Factorization', .FALSE. )
+  !$ oldthr = omp_get_max_threads()
   DO method=1,2
     CALL ListAddString( Solver % Values, 'Linear System Direct Method', &
         TRIM(Methods(method)) )
@@ -38,6 +41,7 @@ SUBROUTINE UmfpackVariants( Model,Solver,dt,TransientSimulation )
     DO step=1,3
       CALL ListAddLogical( Solver % Values, 'Linear System Refactorize', step /= 2 )
       IF( step == 3 ) CALL DirectSolver( A, x, b, Solver, Free_Fact = .TRUE. )
+      !$ CALL omp_set_num_threads( MERGE(3,1,step==3) )
       x = 0.0_dp
       CALL DirectSolver( A, x, b, Solver )
       err = MAXVAL( ABS( x - xref ) )
@@ -47,6 +51,7 @@ SUBROUTINE UmfpackVariants( Model,Solver,dt,TransientSimulation )
     END DO
     CALL DirectSolver( A, x, b, Solver, Free_Fact = .TRUE. )
   END DO
+  !$ CALL omp_set_num_threads( oldthr )
 
   Solver % Variable % Norm = 1.0_dp
   Solver % Variable % Values = 1.0_dp

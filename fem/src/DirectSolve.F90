@@ -546,9 +546,9 @@ CONTAINS
       ERROR STOP EXIT_ERROR
     END IF
 
-    ! The factorization spends its time in the BLAS, which should use the
-    ! threads of this task and not all processors of the computer.
-    BlasThreads = elmer_set_blas_threads( ParEnv % NumberOfThreads )
+    ! The factorization divides its largest BLAS calls over the OpenMP threads
+    ! (umf_blas.F90), so the BLAS should not start threads of its own.
+    BlasThreads = elmer_set_blas_threads( 1 )
     IF ( BigMode ) THEN
       CALL umf4_l_num(LRows, LCols, Values, Symbolic, A % UMFPack_Numeric, Control, iInfo )
     ELSE
