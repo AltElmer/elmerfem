@@ -380,6 +380,7 @@ MODULE Types
 #endif
 #ifdef HAVE_UMFPACK
     INTEGER(KIND=AddrInt) :: UMFPack_Numeric=0
+    LOGICAL :: UMFPack_Big = .FALSE. !< factors are from the 64-bit integer version
 #endif
 #ifdef HAVE_CHOLMOD
     INTEGER(KIND=AddrInt) :: Cholmod=0

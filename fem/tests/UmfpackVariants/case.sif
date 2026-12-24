@@ -1,0 +1,30 @@
+! Solve systems with a known solution with the direct solvers "umfpack" and "big umfpack"
+! (64-bit integers). The solver module makes its own matrix; the mesh is a dummy. The norm
+! is one if all solutions are accurate.
+
+Check Keywords "Warn"
+
+Header :: Mesh DB "." "square"
+
+Simulation
+  Max Output Level = 5
+  Coordinate System = Cartesian
+  Simulation Type = Steady
+  Steady State Max Iterations = 1
+End
+
+Body 1
+  Equation = 1
+End
+
+Equation 1 :: Active Solvers(1) = 1
+
+Solver 1
+  Equation = "UmfpackVariants"
+  Procedure = "UmfpackVariants" "UmfpackVariants"
+  Variable = -nooutput "Dummy"
+  Linear System Solver = Direct
+End
+
+Solver 1 :: Reference Norm = Real 1.0
+Solver 1 :: Reference Norm Tolerance = Real 1.0e-12

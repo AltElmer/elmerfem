@@ -489,10 +489,7 @@ CONTAINS
 
   IF ( PRESENT(Free_Fact) ) THEN
     IF ( Free_Fact ) THEN
-      IF ( A % UMFPack_Numeric/=0 ) THEN
-        CALL umf4fnum(A % UMFPack_Numeric)
-        A % UMFPack_Numeric = 0
-      END IF
+      CALL FreeFactors()
       RETURN
     END IF
   END IF
@@ -511,14 +508,8 @@ CONTAINS
   Values => A % Values
 
   IF ( Factorize .OR. A% UmfPack_Numeric==0 ) THEN
-    IF ( A % UMFPack_Numeric /= 0 ) THEN
-      IF( BigMode ) THEN
-        CALL umf4_l_fnum( A % UMFPack_Numeric )
-      ELSE
-        CALL umf4fnum( A % UMFPack_Numeric )
-      END IF
-      A % UMFPack_Numeric = 0
-    END IF
+    CALL FreeFactors()
+    A % UMFPack_Big = BigMode
 
     IF ( BigMode ) THEN
       ALLOCATE( LRows(SIZE(Rows)), LCols(SIZE(Cols)) )
@@ -567,7 +558,8 @@ CONTAINS
     END IF
   END IF
 
-  IF ( BigMode ) THEN
+  ! Stored factors can only be used by the version that made them
+  IF ( A % UMFPack_Big ) THEN
     lsys = 2
     CALL umf4_l_sol( lsys, x, b, A % UMFPack_Numeric, Control, iInfo )
   ELSE
@@ -584,14 +576,21 @@ CONTAINS
       'Linear System Free Factorization', stat )
   IF ( .NOT. stat ) FreeFactorize = .TRUE.
 
-  IF ( Factorize .AND. FreeFactorize ) THEN
-    IF ( BigMode ) THEN
-      CALL umf4_l_fnum(A % UMFPack_Numeric)
+  IF ( Factorize .AND. FreeFactorize ) CALL FreeFactors()
+
+CONTAINS
+
+!> Free the factors with the version of UMFPACK that made them: the solver, and with
+!> it the keywords, may not be the same as then.
+  SUBROUTINE FreeFactors()
+    IF ( A % UMFPack_Numeric == 0 ) RETURN
+    IF ( A % UMFPack_Big ) THEN
+      CALL umf4_l_fnum( A % UMFPack_Numeric )
     ELSE
-      CALL umf4fnum(A % UMFPack_Numeric)
+      CALL umf4fnum( A % UMFPack_Numeric )
     END IF
     A % UMFPack_Numeric = 0
-  END IF
+  END SUBROUTINE FreeFactors
 #else
    CALL Fatal( 'UMFPack_SolveSystem', 'UMFPACK Solver has not been installed.' )
 #endif
