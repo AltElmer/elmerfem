@@ -73,7 +73,7 @@ VARIABLE *str_sprintf(VARIABLE *var)
     {
       str_p[i] = M(NEXT(var),0,i);
     }
-    sprintf(str_pstr, fmt,
+    snprintf(str_pstr, STR_MAXLEN, fmt,
             str_p[0],  str_p[1],  str_p[2],  str_p[3],  str_p[4],  str_p[5],
             str_p[6],  str_p[7],  str_p[8],  str_p[9],  str_p[10], str_p[11],
             str_p[12], str_p[13], str_p[14], str_p[15], str_p[16], str_p[17],
@@ -82,7 +82,7 @@ VARIABLE *str_sprintf(VARIABLE *var)
   }
   else
   {
-    sprintf(str_pstr, fmt, NULL);
+    snprintf(str_pstr, STR_MAXLEN, fmt, NULL);
   }
 
   FREEMEM(fmt);

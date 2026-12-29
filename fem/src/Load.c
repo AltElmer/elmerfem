@@ -655,16 +655,17 @@ void STDCALLBULL FC_FUNC(matc_c,MATC) (char *cmd,int *cmdlen,char *result,*resle
 
   if(slen >= *reslen) {
     fprintf( stderr, "MATC result too long %d %d\n", *len, *reslen );
-    exit(0);
+    exit(1);
   } else if (slen>0) {
     *reslen = slen;
     strncpy(result, (const char*)ptr, slen);
 
     if ( strncmp(result, "MATC ERROR:",11)==0 || strncmp(result,"WARNING:",8)==0 ) {
       if (start==0) {
-          fprintf( stderr, "Solver input file error: %s\n", result );
+          /* result has no terminating zero */
+          fprintf( stderr, "Solver input file error: %.*s\n", slen, result );
           fprintf( stderr, "...offending input line: %s\n", ccmd );
-          exit(0);
+          exit(1);
       } else {
         result[0]=' ';
         *reslen = 0;

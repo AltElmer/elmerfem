@@ -425,24 +425,40 @@ static int math_out_count;
 #endif
 
 void mem_free_all(void);
+void PrintOut( char *format, ... );
 
 
 #ifdef MODULE_MATC
 static int math_out_allocated  = 0;
 #pragma omp threadprivate (math_out_allocated)
+
+/* appends formatted text of any length to math_out_str */
+static void math_out_append( const char *format, va_list args )
+{
+    va_list again;
+    int n;
+
+    va_copy( again, args );
+    n = vsnprintf( NULL, 0, format, again );
+    va_end( again );
+    if ( n < 0 ) return;
+
+    if ( math_out_count+n+1 > math_out_allocated )
+    {
+        math_out_allocated = math_out_count+n+512;
+        math_out_str = (char *)realloc( math_out_str, math_out_allocated );
+    }
+    math_out_count += vsnprintf( &math_out_str[math_out_count], n+1, format, args );
+}
+
 void error_matc( char *format, ... )
 {
     va_list args;
 
     va_start( args, format );
 #ifdef STRING_OUTPUT
-    if ( math_out_count+512 > math_out_allocated )
-    {
-        math_out_allocated += 512;
-        math_out_str = (char *)realloc( math_out_str, math_out_allocated );
-    }
-    math_out_count += sprintf( &math_out_str[math_out_count], "MATC ERROR: " );
-    math_out_count += vsprintf( &math_out_str[math_out_count], format, args );
+    PrintOut( "MATC ERROR: " );
+    math_out_append( format, args );
 #else
     fprintf( math_err, "MATC ERROR: " );
     vfprintf( math_err, format, args );
@@ -460,12 +476,7 @@ void PrintOut( char *format, ... )
 
     va_start( args, format );
 #ifdef STRING_OUTPUT
-    if ( math_out_count+512 > math_out_allocated )
-    {
-        math_out_allocated += 512;
-        math_out_str = (char *)realloc( math_out_str, math_out_allocated );
-    }
-    math_out_count += vsprintf( &math_out_str[math_out_count], format, args );
+    math_out_append( format, args );
 #else
     vfprintf( math_out, format, args );
 #endif
