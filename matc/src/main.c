@@ -66,7 +66,8 @@ int main( int argc, char **argv )
 
 #else
       ioptr = fgets( strt,  2000 , stdin);
-      str = strt;      
+      if ( !ioptr ) return 0;
+      str = strt;
 #endif
       
 /* kludge to enable exit. */
