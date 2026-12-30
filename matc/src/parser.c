@@ -1423,6 +1423,11 @@ VARIABLE *doit(char *line)
   CLAUSE *ptr, *root;
   VARIABLE *res;
 
+  /* buf and csymbol have a fixed size: a longer line would be cut off or overwrite other data */
+  if (strlen(line) >= sizeof(buf))
+  {
+    error("Expression of %d characters is too long, the limit is %d.\n", (int)strlen(line), (int)sizeof(buf) - 1);
+  }
   str = buf;
   strcpy( str, line );
 
